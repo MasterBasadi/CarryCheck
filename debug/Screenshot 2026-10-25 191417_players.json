@@ -1,0 +1,112 @@
+[
+    {
+        "username": "harris",
+        "performance_score": 500,
+        "kills": 13,
+        "deaths": 3,
+        "assists": 2,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "RED",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "JIAJIAA",
+        "performance_score": 377,
+        "kills": 9,
+        "deaths": 0,
+        "assists": 3,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "RED",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "1Wea099",
+        "performance_score": 370,
+        "kills": 7,
+        "deaths": 3,
+        "assists": 5,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "RED",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "AkaArchAngel",
+        "performance_score": 367,
+        "kills": 9,
+        "deaths": 3,
+        "assists": 2,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "RED",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "Venlals",
+        "performance_score": 271,
+        "kills": 6,
+        "deaths": 9,
+        "assists": 1,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "BLUE",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "Primalmark",
+        "performance_score": 82,
+        "kills": 2,
+        "deaths": 4,
+        "assists": 0,
+        "kda_status": "CHECK",
+        "score_status": "OK",
+        "team": "RED",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "CALLMEHUSH",
+        "performance_score": 68,
+        "kills": 3,
+        "deaths": 8,
+        "assists": 1,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "BLUE",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "rafa796",
+        "performance_score": 15,
+        "kills": 1,
+        "deaths": 8,
+        "assists": 2,
+        "kda_status": "AGREED",
+        "score_status": "OK",
+        "team": "BLUE",
+        "team_status": "COLOUR"
+    },
+    {
+        "username": "Champagnebasit",
+        "performance_score": 14,
+        "kills": null,
+        "deaths": null,
+        "assists": null,
+        "kda_status": "NEEDS_REVIEW",
+        "score_status": "OK",
+        "team": "BLUE",
+        "team_status": "INFERRED"
+    },
+    {
+        "username": "alejdp02",
+        "performance_score": null,
+        "kills": 1,
+        "deaths": 7,
+        "assists": 1,
+        "kda_status": "AGREED",
+        "score_status": "NEEDS_REVIEW",
+        "team": "BLUE",
+        "team_status": "COLOUR"
+    }
+]
