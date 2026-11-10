@@ -289,6 +289,61 @@ for image_path in images:
         # Crop the Performance Score using its detected column coordinates.
         score_crop = image[y1:y2, score_x1:score_x2]
 
+        # Save diagnostic images for the final player's score.
+        if i == 9:
+
+            # Enlarge the original score crop without changing its colours.
+            raw_enlarged = cv2.resize(
+                score_crop,
+                None,
+                fx=5,
+                fy=5,
+                interpolation=cv2.INTER_NEAREST
+            )
+
+            # Save the unprocessed image to inspect the actual character.
+            raw_path = debug / (
+                f"{image_path.stem}_score_zero_raw.png"
+            )
+
+            cv2.imwrite(str(raw_path), raw_enlarged)
+
+            # Convert the score crop to grayscale for threshold testing.
+            zero_gray = cv2.cvtColor(
+                score_crop,
+                cv2.COLOR_BGR2GRAY
+            )
+
+            # Test two thresholds to compare how the zero appears.
+            for threshold in [165, 190]:
+
+                # Separate the bright digit from the coloured background.
+                _, zero_binary = cv2.threshold(
+                    zero_gray,
+                    threshold,
+                    255,
+                    cv2.THRESH_BINARY
+                )
+
+                # Enlarge the binary image for easier inspection.
+                zero_enlarged = cv2.resize(
+                    zero_binary,
+                    None,
+                    fx=5,
+                    fy=5,
+                    interpolation=cv2.INTER_NEAREST
+                )
+
+                # Save the processed image with its threshold in the filename.
+                output_path = debug / (
+                    f"{image_path.stem}_score_zero_{threshold}.png"
+                )
+
+                cv2.imwrite(str(output_path), zero_enlarged)
+
+            # Confirm the diagnostic images were successfully created.
+            print(f"Zero-score debug images saved for {image_path.name}")
+
         # Draw a blue rectangle showing the Performance Score location.
         cv2.rectangle(
             preview,
@@ -349,7 +404,7 @@ for image_path in images:
             )
 
             # Try multiple thresholds because faint single digits are difficult.
-            for threshold in [165, 140, 190]:
+            for threshold in [190, 165, 140]:
 
                 # Convert the narrower image to black-and-white.
                 _, binary = cv2.threshold(
@@ -359,9 +414,33 @@ for image_path in images:
                     cv2.THRESH_BINARY
                 )
 
+                # Create a wide kernel to detect horizontal scoreboard lines.
+                line_width = max(
+                    10,
+                    int(binary.shape[1] * 0.6)
+                )
+
+                horizontal_kernel = cv2.getStructuringElement(
+                    cv2.MORPH_RECT,
+                    (line_width, 1)
+                )
+
+                # Identify long horizontal lines without selecting small digits.
+                horizontal_lines = cv2.morphologyEx(
+                    binary,
+                    cv2.MORPH_OPEN,
+                    horizontal_kernel
+                )
+
+                # Remove the detected lines while preserving the score digits.
+                clean_binary = cv2.subtract(
+                    binary,
+                    horizontal_lines
+                )
+
                 # Add padding so the OCR model sees the entire character.
                 padded = cv2.copyMakeBorder(
-                    binary,
+                    clean_binary,
                     10, 10, 10, 10,
                     cv2.BORDER_CONSTANT,
                     value=0

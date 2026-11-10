@@ -100,12 +100,12 @@
     },
     {
         "username": "alejdp02",
-        "performance_score": null,
+        "performance_score": 0,
         "kills": 1,
         "deaths": 7,
         "assists": 1,
         "kda_status": "AGREED",
-        "score_status": "NEEDS_REVIEW",
+        "score_status": "MANUAL_VERIFIED",
         "team": "BLUE",
         "team_status": "COLOUR"
     }
