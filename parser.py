@@ -72,6 +72,86 @@ def inspect_scoreboard(image_bytes):
         "sorted_found": has_sorted
     }
 
+def recognize_isolated_zero(score_crop, reader):
+
+    # Convert the score image into grayscale for digit detection.
+    gray = cv2.cvtColor(score_crop, cv2.COLOR_BGR2GRAY)
+
+    # Separate bright scoreboard text from its background.
+    _, binary = cv2.threshold(
+        gray, 190, 255, cv2.THRESH_BINARY
+    )
+
+    # Identify separate white shapes, including numbers and UI lines.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        binary, connectivity=8
+    )
+
+    height, width = binary.shape
+    candidates = []
+
+    # Find compact characters near the center of the score column.
+    for label_id in range(1, count):
+        x, y, w, h, area = stats[label_id]
+
+        # Ignore tiny noise, wide borders, and off-center shapes.
+        if (
+            h >= max(4, int(height * 0.18))
+            and area >= 4
+            and w <= width * 0.30
+            and abs(x + w / 2 - width / 2) <= width * 0.20
+        ):
+            candidates.append((x, y, w, h))
+
+    # Only attempt recognition when one likely digit was isolated.
+    if len(candidates) != 1:
+        return False
+
+    # Extract the candidate with a small margin around its edges.
+    x, y, w, h = candidates[0]
+
+    digit = binary[
+        max(0, y - 1):min(height, y + h + 3),
+        max(0, x - 1):min(width, x + w + 1)
+    ]
+
+    # Reject unusually shaped characters before using OCR.
+    if not 0.3 <= w / h <= 1.1:
+        return False
+
+    # Enlarge the isolated digit so the OCR model sees its shape.
+    enlarged = cv2.resize(
+        digit,
+        None,
+        fx=5, fy=5,
+        interpolation=cv2.INTER_NEAREST
+    )
+
+    # Add black padding to separate the digit from image edges.
+    padded = cv2.copyMakeBorder(
+        enlarged, 15, 15, 15, 15,
+        cv2.BORDER_CONSTANT,
+        value=0
+    )
+
+    # Recognize the isolated digit without a text-detection pass.
+    results = reader.recognize(
+        padded,
+        allowlist="0123456789",
+        detail=1
+    )
+
+    # Reject the result when OCR returns no recognizable character.
+    if not results:
+        return False
+
+    # Read the recognized character and its confidence score.
+    text = results[0][1].strip()
+    confidence = results[0][2]
+
+    # Accept only an explicitly recognized zero with adequate confidence.
+    return text == "0" and confidence >= 0.50
+
 def extract_players(image_bytes):
     global reader
 
@@ -91,22 +171,49 @@ def extract_players(image_bytes):
     height, width = image.shape[:2]
     detected = reader.readtext(image)
 
-    kda_header = None
-    score_header = None
 
-    # Search the detected text for the KDA and Performance Score headings.
+    # Store the KDA heading and all possible Performance Score headings.
+    kda_header = None
+    performance_headers = []
+
+    # Search the screenshot for the column headings we need.
     for box, text, confidence in detected:
         clean = re.sub(r"[^A-Z]", "", text.upper())
 
-        if clean == "KDA":
+        # Save the first detected KDA heading.
+        if clean == "KDA" and kda_header is None:
             kda_header = box
 
+        # Collect Performance Score candidates instead of overwriting one.
         if "PERFORMANCE" in clean:
-            score_header = box
+            performance_headers.append(box)
 
-    # Reject screenshots whose required scoreboard columns are missing.
-    if kda_header is None or score_header is None:
+    # Reject screenshots missing either required column heading.
+    if kda_header is None or not performance_headers:
         raise ValueError("Scoreboard columns not found.")
+
+    # Find the vertical center of the detected KDA heading.
+    kda_header_y = float(
+        np.mean(np.array(kda_header)[:, 1])
+    )
+
+    # Choose the Performance heading closest to the KDA heading's row.
+    score_header = min(
+        performance_headers,
+        key=lambda box: abs(
+            float(np.mean(np.array(box)[:, 1]))
+            - kda_header_y
+        )
+    )
+
+    # Calculate the vertical position of the chosen Performance heading.
+    score_header_y = float(
+        np.mean(np.array(score_header)[:, 1])
+    )
+
+    # Reject a heading if it is too far vertically from the KDA heading.
+    if abs(score_header_y - kda_header_y) > height * 0.05:
+        raise ValueError("Performance Score heading is misaligned.")
 
     # Calculate the position and width of the KDA column.
     header = np.array(kda_header)
@@ -136,6 +243,16 @@ def extract_players(image_bytes):
         name_x1 + 1,
         score_x1 - int(width * 0.055)
     )
+
+    # Print the detected column positions to help identify alignment errors.
+    print(f"\nScreenshot resolution: {width} x {height}")
+    print(f"Username column: x={name_x1} to {name_x2}")
+    print(f"Performance Score column: x={score_x1} to {score_x2}")
+    print(f"KDA column: x={x1} to {x2}")
+
+    # Show where the two detected headings appear vertically.
+    print(f"Performance heading Y: {score_header_y:.1f}")
+    print(f"KDA heading Y: {kda_header_y:.1f}")
 
     # Analyze vertical colour changes to find horizontal scoreboard borders.
     colors = np.median(
@@ -213,6 +330,9 @@ def extract_players(image_bytes):
     # Prepare player storage and track the previous Performance Score.
     players = []
     previous_score = None
+
+    # Store each row's colour saturation to identify the highlighted player.
+    highlight_saturations = []
 
     for i in range(10):
 
@@ -340,6 +460,27 @@ def extract_players(image_bytes):
             performance_score = None
             score_status = "NEEDS_REVIEW"
 
+        # Retry the final score when ordinary OCR could not read it reliably.
+        if i == 9 and performance_score is None:
+
+            # Check whether the isolated digit is recognized as zero.
+            zero_detected = recognize_isolated_zero(
+                score_crop,
+                reader
+            )
+
+            # Record zero only when the fallback specifically recognizes it.
+            if zero_detected:
+                performance_score = 0
+                score_status = "AUTO_ZERO"
+                previous_score = 0
+
+            # Preserve the missing value when the fallback is uncertain.
+            else:
+                print(
+                    "Final Performance Score still needs review."
+                )
+
         # Crop the username area and recognize its text.
         name_crop = image[y1:y2, name_x1:name_x2]
 
@@ -375,6 +516,20 @@ def extract_players(image_bytes):
         ]
 
         blue, green, red = np.median(sample, axis=(0, 1))
+
+        # Convert the background patch to HSV to measure its colour saturation.
+        hsv_sample = cv2.cvtColor(
+            sample,
+            cv2.COLOR_BGR2HSV
+        )
+
+        # Calculate the median saturation across the sampled pixels.
+        saturation = float(
+            np.median(hsv_sample[:, :, 1])
+        )
+
+        # Remember this row's saturation for comparison after all players.
+        highlight_saturations.append(saturation)
 
         # Classify reddish and teal backgrounds as RED and BLUE teams.
         if red - green >= 12:
@@ -415,6 +570,38 @@ def extract_players(image_bytes):
         elif red_count == 4 and blue_count == 5:
             unknown_players[0]["team"] = "RED"
             unknown_players[0]["team_status"] = "INFERRED"
+
+    # Start with every player marked as not highlighted.
+    for player in players:
+        player["is_highlighted"] = False
+
+    # Sort player row indices from lowest to highest background saturation.
+    sorted_rows = sorted(
+        range(len(players)),
+        key=lambda index: highlight_saturations[index]
+    )
+
+    # Compare the two least colourful rows to identify a clear highlight.
+    if len(sorted_rows) >= 2:
+        lowest_index = sorted_rows[0]
+        second_index = sorted_rows[1]
+
+        lowest = highlight_saturations[lowest_index]
+        second_lowest = highlight_saturations[second_index]
+
+        # Accept a highlighted row only when its saturation is distinct.
+        if lowest <= 55 and second_lowest - lowest >= 25:
+            players[lowest_index]["is_highlighted"] = True
+
+            # Display the detected screenshot owner for local debugging.
+            print(
+                "Highlighted player:",
+                players[lowest_index]["username"]
+            )
+
+        else:
+            # Avoid selecting a random player when no clear highlight exists.
+            print("Highlighted player: NOT DETECTED")
 
     # Return the extracted players without writing files to disk.
     return players

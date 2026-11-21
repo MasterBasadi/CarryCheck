@@ -34,11 +34,19 @@ for image_path in images:
             else "NEEDS REVIEW"
         )
 
+        # Mark the screenshot owner so we can verify highlight detection.
+        marker = (
+            " <-- HIGHLIGHTED PLAYER"
+            if player.get("is_highlighted", False)
+            else ""
+        )
+
+        # Print the player's statistics and highlight identification.
         print(
             f"{i}. {player['username']} | "
             f"{player['team']} | "
             f"Score: {player['performance_score']} | "
-            f"KDA: {kda}"
+            f"KDA: {kda}{marker}"
         )
 
     # Confirm how many player records were extracted from this screenshot.

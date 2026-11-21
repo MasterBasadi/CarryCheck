@@ -30,12 +30,14 @@ def score_match(players):
                 f"{team_name} has {len(team_players)} players"
             )
 
-        # Accept scores verified by OCR or manually checked against a screenshot.
+        # Accept OCR scores and scores supplied by a user during review.
         complete = all(
             type(player.get("performance_score")) is int
             and player.get("score_status") in {
                 "OK",
-                "MANUAL_VERIFIED"
+                "AUTO_ZERO",
+                "MANUAL_VERIFIED",
+                "USER_PROVIDED"
             }
             for player in team_players
         )
@@ -45,6 +47,7 @@ def score_match(players):
             for player in team_players:
                 results.append({
                     "username": player["username"],
+                    "is_highlighted": player.get("is_highlighted", False),
                     "team": team_name,
                     "score": player["performance_score"],
                     "team_average": None,
@@ -87,6 +90,7 @@ def score_match(players):
             # Store the player's rating and supporting statistics.
             results.append({
                 "username": player["username"],
+                "is_highlighted": player.get("is_highlighted", False),
                 "team": team_name,
                 "score": score,
                 "team_average": round(average, 1),
