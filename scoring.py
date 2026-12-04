@@ -2,35 +2,46 @@ import json
 from pathlib import Path
 
 
+
 def score_match(players):
-    # Create separate groups for the red and blue teams.
+
+    # Define the relative weights for Performance Score and KDA.
+    SCORE_WEIGHT = 0.90
+    KDA_WEIGHT = 0.10
+
+    # Define the thresholds used to assign performance verdicts.
+    CARRY_THRESHOLD = 1.30
+    THROW_THRESHOLD = 0.60
+
+    # Separate the players into their respective teams.
     teams = {
         "RED": [],
         "BLUE": []
     }
 
-    # Organize the extracted players according to their team.
+    # Organize all players according to their detected team.
     for player in players:
         team = player.get("team")
 
-        # Reject incomplete team identification before calculating ratings.
+        # Reject unknown teams before calculating ratings.
         if team not in teams:
-            raise ValueError("Unknown player team detected")
+            raise ValueError("Unknown player team detected.")
 
         teams[team].append(player)
 
-    # Store the final ratings for every player in the match.
+    # Store the final ratings for all players in the match.
     results = []
 
+    # Analyze the red and blue teams independently.
     for team_name, team_players in teams.items():
 
-        # Require five players on each team for a valid standard match.
+        # Require exactly five players for a standard Valorant match.
         if len(team_players) != 5:
             raise ValueError(
-                f"{team_name} has {len(team_players)} players"
+                f"{team_name} has {len(team_players)} players."
             )
 
-        # Accept OCR scores and scores supplied by a user during review.
+        # Require verified Performance Scores for all five teammates.
         complete = all(
             type(player.get("performance_score")) is int
             and player.get("score_status") in {
@@ -42,12 +53,16 @@ def score_match(players):
             for player in team_players
         )
 
-        # Avoid giving ratings when the team has missing score data.
+        # Avoid calculating team ratings with missing Performance Scores.
         if not complete:
             for player in team_players:
+
+                # Preserve incomplete players for Discord's review response.
                 results.append({
                     "username": player["username"],
-                    "is_highlighted": player.get("is_highlighted", False),
+                    "is_highlighted": player.get(
+                        "is_highlighted", False
+                    ),
                     "team": team_name,
                     "score": player["performance_score"],
                     "team_average": None,
@@ -56,50 +71,114 @@ def score_match(players):
 
             continue
 
-        # Collect the five verified scores for this team.
+        # Calculate the team's average Performance Score.
         scores = [
             player["performance_score"]
             for player in team_players
         ]
 
-        # Calculate the team's average, highest, and lowest scores.
-        average = sum(scores) / len(scores)
-        highest = max(scores)
-        lowest = min(scores)
+        average_score = sum(scores) / len(scores)
+
+        # Collect reliable KDA values for calculating the team's KDA baseline.
+        reliable_kdas = []
 
         for player in team_players:
-            # Retrieve this player's score for comparison.
+
+            # Ignore KDA values when our OCR readings disagreed.
+            if player.get("kda_status") != "AGREED":
+                continue
+
+            # Ensure all three KDA statistics contain integer values.
+            if not all(
+                type(player.get(key)) is int
+                for key in ("kills", "deaths", "assists")
+            ):
+                continue
+
+            # Calculate an adjusted KDA ratio without dividing by zero.
+            kda = (
+                player["kills"] + 0.5 * player["assists"]
+            ) / (player["deaths"] + 1)
+
+            reliable_kdas.append(kda)
+
+        # Only establish a KDA baseline when three players have reliable data.
+        average_kda = None
+
+        if len(reliable_kdas) >= 3:
+            average_kda = (
+                sum(reliable_kdas) / len(reliable_kdas)
+            )
+
+        # Generate a rating for each player on the current team.
+        for player in team_players:
+
+            # Read the player's verified Performance Score.
             score = player["performance_score"]
 
-            # Avoid labeling anyone when all teammates have identical scores.
-            if highest == lowest:
-                verdict = "HOLDING YOUR OWN"
+            # Compare the player's score against their team's average.
+            score_ratio = (
+                score / average_score
+                if average_score > 0 else 1.0
+            )
 
-            # Identify the top scorer when sufficiently above the average.
-            elif score == highest and score >= average * 1.30:
+            # Use Performance Score alone until reliable KDA data is available.
+            combined_ratio = score_ratio
+
+            # Add the KDA component when the player's statistics are reliable.
+            if (
+                average_kda is not None
+                and average_kda > 0
+                and player.get("kda_status") == "AGREED"
+            ):
+
+                # Calculate the player's adjusted KDA ratio.
+                player_kda = (
+                    player["kills"] + 0.5 * player["assists"]
+                ) / (player["deaths"] + 1)
+
+                # Compare the player's KDA against the team baseline.
+                relative_kda = player_kda / average_kda
+
+                # Limit unusually high or low KDA ratios.
+                relative_kda = max(
+                    0.5,
+                    min(relative_kda, 1.5)
+                )
+
+                # Combine the two metrics using our chosen weights.
+                combined_ratio = (
+                    SCORE_WEIGHT * score_ratio
+                    + KDA_WEIGHT * relative_kda
+                )
+
+            # Award carrying status to any player exceeding our threshold.
+            if combined_ratio >= CARRY_THRESHOLD:
                 verdict = "CARRYING"
 
-            # Identify the bottom scorer when sufficiently below the average.
-            elif score == lowest and score <= average * 0.60:
+            # Assign throwing status to players below the lower threshold.
+            elif combined_ratio <= THROW_THRESHOLD:
                 verdict = "THROWING"
 
-            # Give everyone else the neutral performance rating.
+            # Give all remaining players the neutral rating.
             else:
                 verdict = "HOLDING YOUR OWN"
 
-            # Store the player's rating and supporting statistics.
+            # Preserve the highlighted player for Discord's personalized roast.
             results.append({
                 "username": player["username"],
-                "is_highlighted": player.get("is_highlighted", False),
+                "is_highlighted": player.get(
+                    "is_highlighted", False
+                ),
                 "team": team_name,
                 "score": score,
-                "team_average": round(average, 1),
-                "verdict": verdict
+                "team_average": round(average_score, 1),
+                "verdict": verdict,
+                "rating_ratio": round(combined_ratio, 2)
             })
 
-    # Return every player's rating for the current match.
+    # Return the calculated ratings to our Discord bot.
     return results
-
 
 def main():
     # Find the JSON files generated by our screenshot processing script.

@@ -1,0 +1,36 @@
+# Define the CarryCheck service and its runtime configuration.
+services:
+  carrycheck:
+
+    # Build the application using the Dockerfile in this directory.
+    build:
+      context: .
+
+    # Restart the bot after crashes or Docker service restarts.
+    restart: unless-stopped
+
+    # Load the Discord token and test-server ID from the local .env file.
+    env_file:
+      - .env
+
+    # Forward termination signals properly to the Python application.
+    init: true
+
+    # Prevent the application from gaining extra operating-system privileges.
+    security_opt:
+      - no-new-privileges:true
+
+    # Preserve downloaded EasyOCR models between container replacements.
+    volumes:
+      - ocr_models:/home/carrycheck/.EasyOCR
+
+    # Limit stored container logs so they do not consume disk indefinitely.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Store pretrained OCR models in a persistent Docker volume.
+volumes:
+  ocr_models:

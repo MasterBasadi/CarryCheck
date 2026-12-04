@@ -1,0 +1,21 @@
+# Keep local Python environments out of the Docker image.
+.venv/
+__pycache__/
+*.pyc
+
+# Never include Discord tokens or other private environment settings.
+.env
+.env.*
+
+# Exclude local screenshots and generated OCR debugging files.
+screenshots/
+debug/
+
+# Exclude local Git history and development files.
+.git/
+.gitignore
+.DS_Store
+
+# Exclude local testing scripts from the deployment image.
+test_ocr.py
+test_parser.py
